@@ -12,6 +12,10 @@ class Certificate(BaseModel):
 
 def issue(conn,code,data,actor):
     order=orders.get(conn,code,lock=True)
+    # Same instrument lock that predictions.run takes while reading signed
+    # evidence: a certificate and the next estimate for this guitar serialize,
+    # so only durably signed readings can enter a calibration basis.
+    bridge_book.guitar(conn,order["instrument"],lock=True)
     estimated=predictions.get(conn,data.prediction)
     observed=conn.execute("SELECT * FROM instrument_tunes WHERE order_code=%s ORDER BY id DESC LIMIT 1",(code,)).fetchone()
     if order["state"]!="installed" or estimated["order_code"]!=code:

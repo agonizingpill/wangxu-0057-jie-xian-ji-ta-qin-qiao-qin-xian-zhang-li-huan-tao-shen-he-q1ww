@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends
 from core.access import allow
 from core.db import transaction
-from domain import bridge_book
+from domain import bridge_book, calibration
 
 router=APIRouter(tags=["Workshop inventory"])
 
@@ -23,6 +23,14 @@ def register(body:bridge_book.Guitar,_actor=Depends(allow("admin"))):
 def kits(_actor=Depends(allow())):
     with transaction() as conn:
         return conn.execute("SELECT * FROM sets ORDER BY code").fetchall()
+
+
+@router.get("/instruments/{code}/calibration")
+def instrument_calibration(code:str,_actor=Depends(allow())):
+    """Current signed-measurement basis for one guitar's action calibration."""
+    with transaction() as conn:
+        bridge_book.guitar(conn,code)
+        return calibration.live_basis(conn,code)
 
 
 @router.post("/kits",status_code=201)

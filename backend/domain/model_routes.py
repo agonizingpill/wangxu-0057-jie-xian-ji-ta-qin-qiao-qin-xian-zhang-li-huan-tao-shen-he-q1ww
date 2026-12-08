@@ -25,3 +25,10 @@ def predict(code:str,_actor=Depends(allow("operator","admin"))):
 def get(ident:int,_actor=Depends(allow())):
     with transaction() as conn:
         return predictions.get(conn,ident)
+
+
+@router.get("/orders/{code}/predictions")
+def list_order_predictions(code:str,_actor=Depends(allow())):
+    """Read back every estimate sheet issued for an order, with its evidence basis."""
+    with transaction() as conn:
+        return predictions.list_for_order(conn,code)

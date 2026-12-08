@@ -19,7 +19,17 @@ docker compose down -v --remove-orphans
 5. 10:00 首次调音 `TUNE-WRONG` 出现偏差，归架被阻止。
 6. 10:15 录第二次实际调音 `TUNE-FINAL`，另一人出 `LOAN-016` 并归架。
 
-偏最小二乘 PLS 用带内部缩放的三成分模型，输入弦长与弦套规格附件，输出张力和弦距。每类至少 20 次同桥台数据，所有输入须落在实际训练范围内。归架用最后一次现场测量，保留失败的先前测量。演示数值为仿真量测。状态在迁移 010/020、`orders.py`、`installation.py` 和 `clearance.py`。许可证见 LICENSE。
+偏最小二乘 PLS 用带内部缩放的三成分模型，输入弦长与弦套规格附件，输出张力和弦距。每类至少 20 次同桥台数据，所有输入须落在实际训练范围内。归架用最后一次现场测量，保留失败的先前测量。演示数值为仿真量测。状态在迁移 010/020/030/040、`orders.py`、`installation.py`、`clearance.py` 和 `calibration.py`。
+
+## 同桥型基线与单琴归架实测校准
+
+同桥同款的两把练习琴在 PLS 下输入相同、弦距估值相同，但单琴几何偏差会让一把总偏高、另一把很准。估算接口（`POST /orders/{code}/predict`，经工作队列落 `fit_predictions`）因此在同桥型 PLS 基线之上，按**该琴已签归架凭证**（`loan_clearances` 关联的 `instrument_tunes`）叠加一个加性弦距修正：
+
+- 只有签过归架凭证的实测才算证据；仅录入调音、未签凭证的读数（含被容差拦下的失败测量）一律不计，凭证与下一张估算并发提交时由 `instruments` 行锁串行化，未签读数不会进入依据。
+- 每次残差 = 凭证实测弦距 − 该凭证估算单当时快照里的同桥 PLS 基线弦距（`prediction.baseline_action`），历史语料增长或旧单重算都不改写当时依据。
+- 至少 **2 次**已签实测才应用单琴偏移（均值，并夹在 ±0.24 归架容差带内）；只有一次、且常贴着容差边的新读数时，弦距仍取同桥型基线，`calibration.applied=false`。
+- 每张估算单的 `prediction.calibration` 持久化完整回读依据：用了哪几次凭证/实测（`clearance_order`、`certificate`、`tune_id`、`tuning_tag`、实测值、当时基线、残差、签署人/时间）、计数、偏移与算出的弦距；`GET /predictions/{id}` 与 `GET /orders/{code}/predictions` 可回读，`GET /instruments/{code}/calibration` 给出该琴当前依据汇总。
+- 已出估算单与已签凭证只增不改；同一单重试（HTTP 重发或队列任务重复）回放原估算单，`fit_predictions(order_code)` 唯一索引保证不重复出单。许可证见 LICENSE。
 
 ## 目录结构
 
@@ -36,6 +46,7 @@ docker compose down -v --remove-orphans
 │   ├── domain/              练习琴库存、换弦工单、张力弦距估计和调音验收
 │   │   ├── routes.py        业务 API 的路由入口
 │   │   ├── bridge_book.py   登记练习琴及琴桥规格
+│   │   ├── calibration.py   按已签归架实测做单琴弦距校准与依据回读
 │   │   ├── pls_model.py     用偏最小二乘估计张力和弦距
 │   │   ├── orders.py        登记换弦工单和物理弦套预留
 │   │   ├── clearance.py     复核实际调音记录并确认归架
